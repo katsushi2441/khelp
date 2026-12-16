@@ -211,6 +211,20 @@ try:
     r = requests.get(r.json() and API)
     check(r.status_code == 405, "GET は受けない")
 
+    r = requests.post(API, json={**g, "ref": "vibe-abc124", "company": "", "name": "", "hours": 1}, headers=H); j = r.json()
+    row = db().execute("select company, name from customers where email='sato@example.jp'").fetchone()
+    check(j["ok"] and tuple(row) == ("佐藤工業", "佐藤 花子"), "名前を空で送っても登録済みの名前を残す")
+
+    print("お客様の URL を作り直す")
+    old = db().execute("select ckey from customers where email='yamada@example.jp'").fetchone()[0]
+    r = a.get(B + "admin.php"); n0 = len(mails())
+    r = a.post(B + "admin.php", data={"csrf": csrf(r.text), "act": "rekey", "id": "1"})
+    new = db().execute("select ckey from customers where email='yamada@example.jp'").fetchone()[0]
+    check(new != old and "作り直しました" in r.text, "管理画面で URL を作り直せる")
+    check(any(x["to"] == "yamada@example.jp" and new in x["body"] for x in mails()[n0:]), "新しい URL をお客様へメールで送る")
+    check(requests.get(B + "my.php?k=" + old).status_code == 404 and requests.get(B + "my.php?k=" + new).status_code == 200, "前の URL は開けない・新しい URL は開ける")
+    check("保守したいシステム：" in r.text, "管理画面のお客様に、保守したいシステムの説明が出る")
+
     print("画面に出す文字のエスケープ")
     s3 = requests.Session(); tok = csrf(s3.get(B).text)
     s3.post(B + "order.php", data={**form, "csrf": tok, "email": "x@example.jp", "company": "<script>alert(1)</script>"})

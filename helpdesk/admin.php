@@ -57,14 +57,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 [$ok, $res] = khelp_add_work($cid, $rid > 0 ? $rid : null, (string)($_POST['date'] ?? ''), $title, $note, 'admin');
                 if (!$ok) { $err = (string)$res; break; }
                 $who = ($c['company'] !== '' ? $c['company'] . "\n" : '') . $c['name'] . ' 様';
-                khelp_mail($c['email'], '【作業のご報告】' . $title . '（残り ' . khelp_fmt_min($res['left']) . '）',
+                $sent = khelp_mail($c['email'], '【作業のご報告】' . $title . '（残り ' . khelp_fmt_min($res['left']) . '）',
                     "$who\n\n作業をしましたので、ご報告します。\n\n作業日：" . (string)$_POST['date'] . "\n件名：$title\n"
                     . ($note !== '' ? "内容：\n$note\n" : '') . "\n消し込んだ時間：" . khelp_fmt_min(KHELP_UNIT_MIN) . "\n残り時間：" . khelp_fmt_min($res['left'])
                     . "\n\n作業の記録と残り時間は、お客様専用のページでいつでも見られます。\n" . khelp_my_url($c));
                 if (!empty($_POST['done']) && $rid > 0) {
                     khelp_db()->prepare("UPDATE requests SET status = 'done', done_at = ? WHERE id = ? AND customer_id = ?")->execute([khelp_now(), $rid, $cid]);
                 }
-                $msg = ($c['company'] ?: $c['name']) . ' の作業「' . $title . '」で' . khelp_fmt_min(KHELP_UNIT_MIN) . 'を消し込みました。残りは ' . khelp_fmt_min($res['left']) . ' です。お客様へ報告のメールを送りました。';
+                $msg = ($c['company'] ?: $c['name']) . ' の作業「' . $title . '」で' . khelp_fmt_min(KHELP_UNIT_MIN) . 'を消し込みました。残りは ' . khelp_fmt_min($res['left']) . ' です。'
+                    . ($sent ? 'お客様へ報告のメールを送りました。' : '');
+                if (!$sent) { $err = '報告のメールを送れませんでした（消し込みは済んでいます）。メールの設定を確かめ、お客様へは別の方法でお知らせください。'; }
                 break;
             case 'req_done': case 'req_cancel': case 'req_open':
                 $to = ['req_done' => 'done', 'req_cancel' => 'cancelled', 'req_open' => 'open'][$act];
@@ -77,6 +79,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 break;
             case 'cancel_order':
                 $msg = khelp_cancel_order($id, 'admin') ? '注文を取り消しました。' : 'この注文はすでに処理されています。';
+                break;
+            case 'rekey':
+                // お客様専用の URL が社外に出たときなどに作り直す。古い URL はすぐ開けなくなり、新しい URL を登録のメールアドレスへ送る
+                $c = khelp_customer($id);
+                if (!$c) { $err = 'お客様が見つかりません。'; break; }
+                khelp_db()->prepare('UPDATE customers SET ckey = ? WHERE id = ?')->execute([bin2hex(random_bytes(20)), $id]);
+                $c = khelp_customer($id);
+                khelp_log('admin', 'rekey', 'customer:' . $id);
+                $ok = khelp_mail($c['email'], '【お客様ページのURLを変えました】' . KHELP_SERVICE_NAME,
+                    (($c['company'] !== '' ? $c['company'] . "\n" : '') . $c['name'] . " 様\n\nお客様専用のページの URL を新しくしました。前の URL は開けなくなりました。\n\n"
+                    . khelp_my_url($c) . "\n\nこのURLを知っている人は誰でも開けます。社外の人に渡さないでください。"));
+                $msg = ($c['company'] ?: $c['name']) . ' のお客様ページの URL を作り直しました。' . ($ok ? '新しい URL をお客様へメールで送りました。' : '');
+                if (!$ok) { $err = '新しい URL のメールを送れませんでした。お客様のページの URL を別の方法でお伝えください。'; }
                 break;
             case 'work_del':
                 $w = khelp_delete_work($id, 'admin');
@@ -145,7 +160,7 @@ khelp_head('管理画面｜' . KHELP_SERVICE_NAME, '');
   <h2>入金待ち（銀行振込・<?= count($pendingBank) ?>件）</h2>
   <?php if (!$pendingBank): ?><p class="lead">ありません。</p><?php else: ?>
   <div class="tw"><table><tr><th>番号</th><th>お客様</th><th>時間</th><th>金額（税込）</th><th>受付</th><th></th></tr>
-  <?php foreach ($pendingBank as $o): ?><tr><td><?= h($o['no']) ?></td><td><?= h($cname((int)$o['customer_id'])) ?></td><td><?= h(khelp_fmt_min((int)$o['minutes'])) ?></td>
+  <?php foreach ($pendingBank as $o): ?><tr><td><?= h($o['no']) ?></td><td><?= h($cname((int)$o['customer_id'])) ?><?= $o['system_note'] !== '' ? '<br><small>' . h(mb_strimwidth($o['system_note'], 0, 120, '…')) . '</small>' : '' ?></td><td><?= h(khelp_fmt_min((int)$o['minutes'])) ?></td>
     <td><?= khelp_yen((int)$o['amount']) ?></td><td><?= h(substr($o['created_at'], 0, 16)) ?></td>
     <td><?= $btn('paid', (int)$o['id'], '入金を確認した', '', $o['no'] . ' の入金を確認済みにして、お客様へお知らせします。') ?><?= $btn('cancel_order', (int)$o['id'], '取り消す', 'gray', $o['no'] . ' を取り消します。') ?></td></tr><?php endforeach; ?>
   </table></div><?php endif; ?>
@@ -162,16 +177,18 @@ khelp_head('管理画面｜' . KHELP_SERVICE_NAME, '');
   <h2>お客様（<?= count($customers) ?>件）</h2>
   <?php if (!$customers): ?><p class="lead">まだいません。</p><?php else: ?>
   <div class="tw"><table><tr><th>お客様</th><th>メール</th><th>残り</th><th>使った</th><th>入金待ち</th><th></th></tr>
-  <?php foreach ($customers as $c): [$b, $u, $l, $p] = khelp_balance((int)$c['id']); ?>
-    <tr><td><?= h($cname((int)$c['id'])) ?></td><td><?= h($c['email']) ?></td><td><b><?= h(khelp_fmt_min($l)) ?></b></td><td><?= h(khelp_fmt_min($u)) ?></td>
-      <td><?= $p > 0 ? h(khelp_fmt_min($p)) : '' ?></td><td><a href="<?= h(khelp_my_url($c)) ?>" target="_blank" rel="noopener">お客様のページ</a></td></tr>
+  <?php foreach ($customers as $c): [$b, $u, $l, $p] = khelp_balance((int)$c['id']);
+        $sn = $db->prepare("SELECT system_note FROM orders WHERE customer_id = ? AND system_note <> '' ORDER BY id DESC LIMIT 1"); $sn->execute([(int)$c['id']]); $sn = (string)$sn->fetchColumn(); ?>
+    <tr><td><?= h($cname((int)$c['id'])) ?><?= $sn !== '' ? '<br><small>保守したいシステム：' . h(mb_strimwidth($sn, 0, 160, '…')) . '</small>' : '' ?></td><td><?= h($c['email']) ?></td><td><b><?= h(khelp_fmt_min($l)) ?></b></td><td><?= h(khelp_fmt_min($u)) ?></td>
+      <td><?= $p > 0 ? h(khelp_fmt_min($p)) : '' ?></td><td><a href="<?= h(khelp_my_url($c)) ?>" target="_blank" rel="noopener">お客様のページ</a>
+        <?= $btn('rekey', (int)$c['id'], 'URL を作り直す', 'gray', 'このお客様のページの URL を作り直します。前の URL は開けなくなり、新しい URL をお客様へメールで送ります。') ?></td></tr>
   <?php endforeach; ?></table></div>
   <h3>依頼の無い作業を記録する</h3>
   <p class="lead">電話やメールで受けた作業など。<?= h($unit) ?>を消し込み、お客様へ報告のメールを送ります。</p>
   <form method="post">
     <?= $hid(['csrf' => $csrf, 'act' => 'work']) ?>
     <div class="grid" style="grid-template-columns:1fr 160px">
-      <div><label>お客様</label><select name="customer_id"><?php foreach ($customers as $c): [, , $l] = khelp_balance((int)$c['id']); ?><option value="<?= (int)$c['id'] ?>"><?= h($cname((int)$c['id'])) ?>（残り <?= h(khelp_fmt_min($l)) ?>）</option><?php endforeach; ?></select></div>
+      <div><label>お客様</label><select name="customer_id"><?php foreach ($customers as $c): [, , $l] = khelp_balance((int)$c['id']); ?><option value="<?= (int)$c['id'] ?>"<?= $l < KHELP_UNIT_MIN ? ' disabled' : '' ?>><?= h($cname((int)$c['id'])) ?>（残り <?= h(khelp_fmt_min($l)) ?>）</option><?php endforeach; ?></select></div>
       <div><label>作業日</label><input type="date" name="date" value="<?= h($today) ?>" required></div>
     </div>
     <label>件名 <small>（お客様に見えます）</small></label><input type="text" name="title" maxlength="120" required>

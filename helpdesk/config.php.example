@@ -9,6 +9,8 @@ define('KHELP_OPERATOR', '株式会社◯◯');
 
 define('KHELP_HOURS_PER_TICKET', 10);                 // 1枚の時間
 define('KHELP_TICKET_PRICE', 100000);                 // 1枚の価格（税別）
+define('KHELP_TAX_RATE', 10);                         // 消費税（%）
+define('KHELP_MAX_TICKETS', 5);                       // 1回の注文で買える枚数
 define('KHELP_UNIT_MIN', 60);                         // 1回の作業で消し込む時間（分）
 // define('KHELP_LANGS', ['PHP', 'Python', 'Java', 'Rust', 'JavaScript / TypeScript']);
 

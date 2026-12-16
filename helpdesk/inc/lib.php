@@ -201,7 +201,9 @@ function khelp_upsert_customer(string $email, string $company, string $name, str
     $st->execute([$email]);
     $c = $st->fetch();
     if ($c) {
-        $db->prepare('UPDATE customers SET company = ?, name = ?, phone = ? WHERE id = ?')->execute([$company, $name, $phone, $c['id']]);
+        // 空で届いた項目は前の値を残す（ほかの窓口から名前を省いて時間を足しても、名前が消えない）
+        $db->prepare('UPDATE customers SET company = ?, name = ?, phone = ? WHERE id = ?')
+            ->execute([$company !== '' ? $company : $c['company'], $name !== '' ? $name : $c['name'], $phone !== '' ? $phone : $c['phone'], $c['id']]);
         return khelp_customer((int)$c['id']);
     }
     $db->prepare('INSERT INTO customers(email, company, name, phone, ckey, created_at) VALUES(?,?,?,?,?,?)')

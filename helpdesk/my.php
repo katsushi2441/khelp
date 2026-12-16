@@ -32,6 +32,7 @@ if (!$c) {
             $sent = true;
         }
     }
+    if ($k !== '') { http_response_code(404); }
     khelp_head('お客様ページ｜' . KHELP_SERVICE_NAME, '');
     echo '<h1>お客様ページ</h1>';
     if ($k !== '') { echo '<div class="err">この URL ではお客様ページを開けません。URL が途中で切れていないかお確かめください。</div>'; }

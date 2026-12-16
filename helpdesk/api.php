@@ -4,8 +4,10 @@ declare(strict_types=1);
  * ほかの販売の窓口とつなぐ入口。合言葉（KHELP_API_TOKEN）が必要。空なら閉じている。
  *
  *   POST api.php  Authorization: Bearer <合言葉>（届かないサーバーでは X-Khelp-Token: <合言葉>）  Content-Type: application/json
- *   {"action":"grant","email":"…","company":"…","name":"…","hours":10,"amount":110000,"source":"vibe","ref":"vibe-…","note":"…"}
+ *   {"action":"grant","email":"…","company":"…","name":"…","phone":"…","hours":10,"amount":110000,"source":"vibe","ref":"vibe-…","note":"…"}
  *     → 時間を足す（お支払いはその窓口で済んでいる前提）。同じ ref は二度足さない。
+ *     hours は 1〜1000。company・name・phone を空で送ると、登録済みの値をそのまま残す。
+ *     足した注文は入金済みとして入り、管理画面からは取り消せない（試すときは本番に送らない）。
  *   {"action":"balance","email":"…"}
  *     → 残り時間（分）とお客様ページの URL。お客様がいなければ found:false
  */
