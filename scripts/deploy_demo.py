@@ -9,7 +9,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'helpdesk')
 REMOTE = '/web/proto_exbridge_jp/khelp'
 OGP = '/home/kojima/work/khelp-sales/ogp/khelp.png'
-GET_URL = os.environ.get('KHELP_GET_URL', 'https://kappstore.exbridge.jp/#ref=khelp-demo')
+GET_URL = os.environ.get('KHELP_GET_URL', 'https://kappstore.exbridge.jp/app.php?id=fdd4759d85933a71#ref=khelp-demo')
 
 CONFIG = r"""<?php
 // デモの設定（scripts/deploy_demo.py が作る）
