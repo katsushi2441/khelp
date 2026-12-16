@@ -4,3 +4,4 @@ outputs/
 __pycache__/
 tests/.site/
 tests/.fake_stripe/
+tests/.site_demo/

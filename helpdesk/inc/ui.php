@@ -21,7 +21,13 @@ function khelp_head(string $title, string $desc, string $canonical = '', bool $n
        . '<span><b>' . h(KHELP_SERVICE_NAME) . '</b>' . (KHELP_OPERATOR !== '' ? '<small>' . h(KHELP_OPERATOR) . '</small>' : '') . '</span></a>';
     echo '<nav>';
     foreach (KHELP_NAV as $n) { echo '<a href="' . h($n[1]) . '">' . h($n[0]) . '</a>'; }
-    echo '</nav></div></header><main class="wrap">';
+    echo '</nav></div></header>';
+    if (KHELP_DEMO) {
+        echo '<div class="demo-bar"><div class="wrap">これはデモです（データは見る人ごとの見本で、2日で消えます。メールは送らずに画面の下に出します）。'
+           . '<a href="' . h(KHELP_BASE . '/my.php?k=' . str_repeat('a1', 20)) . '">見本のお客様のページ</a>'
+           . '<a href="' . h(KHELP_BASE . '/admin.php') . '">管理画面（パスワード demo）</a></div></div>';
+    }
+    echo '<main class="wrap">';
 }
 
 function khelp_foot(): void
@@ -122,6 +128,8 @@ textarea{min-height:120px}
 .faq dd{margin:4px 0 0;color:#33414d}
 .inline{display:inline}
 pre{white-space:pre-wrap;word-break:break-word;background:#f7fbfb;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:13px}
+.demo-bar{background:#fff6da;border-bottom:1px solid #f0dda3;font-size:14px;padding:8px 0}
+.demo-bar a{margin-left:12px;font-weight:700}
 .demo-mail{margin:16px 0;padding:12px;border:2px dashed var(--a);border-radius:14px;background:#fff}
 footer.site{border-top:1px solid var(--line);background:#fff;padding:18px 0 30px;font-size:13.5px;color:var(--sub)}
 footer .links{margin:8px 0 0}

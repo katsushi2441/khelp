@@ -112,6 +112,17 @@ function khelp_db(): PDO
     $dir = KHELP_DATA_DIR;
     if (!is_dir($dir)) { @mkdir($dir, 0700, true); }
     if (!is_file($dir . '/.htaccess')) { @file_put_contents($dir . '/.htaccess', "Require all denied\nDeny from all\n"); }
+    $seed = false;
+    if (KHELP_DEMO) {
+        // 見本は見る人ごとに別の台帳（ほかの人の入力が見えない・壊されない）。2日で消す
+        khelp_session();
+        if (empty($_SESSION['demo_id'])) { $_SESSION['demo_id'] = bin2hex(random_bytes(10)); }
+        $root = $dir . '/demo';
+        if (!is_dir($root)) { @mkdir($root, 0700, true); }
+        if (random_int(1, 50) === 1) { khelp_demo_cleanup($root); }
+        $dir = $root . '/' . $_SESSION['demo_id'];
+        if (!is_dir($dir)) { @mkdir($dir, 0700, true); $seed = true; }
+    }
     $db = new PDO('sqlite:' . $dir . '/khelp.sqlite', null, null, [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
     $db->exec('PRAGMA busy_timeout = 10000');
@@ -141,6 +152,7 @@ SQL);
     if (!in_array('ext_ref', $cols, true)) { $db->exec("ALTER TABLE orders ADD COLUMN ext_ref TEXT NOT NULL DEFAULT ''"); }
     if (!in_array('source', $cols, true)) { $db->exec("ALTER TABLE orders ADD COLUMN source TEXT NOT NULL DEFAULT ''"); }
     $db->exec("CREATE UNIQUE INDEX IF NOT EXISTS orders_ext_ref ON orders(ext_ref) WHERE ext_ref <> ''");
+    if ($seed) { khelp_demo_seed($db); }
     return $db;
 }
 
@@ -360,12 +372,51 @@ function khelp_admin_emails(): array
     return $out;
 }
 
-/** 見本で送ったことにしたメール（画面に出す） */
+/** 見本で送ったことにしたメール。画面を移っても見えるようにセッションに置き、出したら消す */
 function khelp_demo_mails(?array $add = null): array
 {
-    static $m = [];
-    if ($add) { $m[] = $add; }
+    khelp_session();
+    if ($add) { $_SESSION['demo_mails'][] = $add; $_SESSION['demo_mails'] = array_slice($_SESSION['demo_mails'], -10); return []; }
+    $m = $_SESSION['demo_mails'] ?? [];
+    $_SESSION['demo_mails'] = [];
     return $m;
+}
+
+/** 見本の台帳のうち、2日より古いものを消す */
+function khelp_demo_cleanup(string $root): void
+{
+    foreach ((array)glob($root . '/*', GLOB_ONLYDIR) as $d) {
+        if (filemtime($d) < time() - 86400 * 2) {
+            foreach ((array)glob($d . '/*') as $f) { @unlink($f); }
+            @rmdir($d);
+        }
+    }
+}
+
+/** 見本の台帳の最初の中身（お客様2件・注文・依頼・作業） */
+function khelp_demo_seed(PDO $db): void
+{
+    $now = time();
+    $t = fn(int $daysAgo) => date('Y-m-d H:i:s', $now - 86400 * $daysAgo);
+    $d = fn(int $daysAgo) => date('Y-m-d', $now - 86400 * $daysAgo);
+    $ins = fn(string $sql, array $v) => $db->prepare($sql)->execute($v);
+    $ins('INSERT INTO customers(id, email, company, name, phone, ckey, created_at) VALUES(1,?,?,?,?,?,?)',
+        ['yamada@example.jp', '見本工業株式会社', '山田 太郎', '052-000-0000', str_repeat('a1', 20), $t(40)]);
+    $ins('INSERT INTO customers(id, email, company, name, phone, ckey, created_at) VALUES(2,?,?,?,?,?,?)',
+        ['sato@example.jp', '見本商事株式会社', '佐藤 花子', '', str_repeat('b2', 20), $t(2)]);
+    $h = KHELP_HOURS_PER_TICKET * 60; $p = khelp_ticket_tax_in();
+    $ins("INSERT INTO orders(id, no, customer_id, tickets, minutes, amount, method, status, system_note, created_at, paid_at) VALUES(1,?,1,1,?,?,'card','paid',?,?,?)",
+        ['HD' . date('Ymd', $now - 86400 * 40) . '-0001', $h, $p, '受発注の社内システム。PHP 8 と MySQL。5年前に他社が開発。ソースは自社の GitHub にあります。', $t(40), $t(40)]);
+    $ins("INSERT INTO orders(id, no, customer_id, tickets, minutes, amount, method, status, system_note, created_at) VALUES(2,?,2,1,?,?,'bank','pending',?,?)",
+        ['HD' . date('Ymd', $now - 86400 * 2) . '-0002', $h, $p, '予約サイト（Python・Django）。開発した会社と連絡が取れなくなった。', $t(2)]);
+    $ins("INSERT INTO requests(id, customer_id, title, body, status, created_at, done_at) VALUES(1,1,?,?,'done',?,?)",
+        ['受注一覧に「納期」の列を足したい', "受注一覧の画面に、納期の列を足してください。\n納期の近い順に並べ替えられると助かります。", $t(30), $t(28)]);
+    $ins("INSERT INTO requests(id, customer_id, title, body, status, created_at) VALUES(2,1,?,?,'open',?)",
+        ['CSV の取り込みで文字化けする', "取引先からもらった CSV（Excel で保存したもの）を取り込むと、会社名が文字化けします。", $t(1)]);
+    $ins("INSERT INTO works(customer_id, request_id, work_date, minutes, title, note, created_by, created_at) VALUES(1,1,?,?,?,?,'admin',?)",
+        [$d(29), KHELP_UNIT_MIN, '納期の列を追加', '受注一覧に納期の列を足し、並べ替えられるようにしました。', $t(29)]);
+    $ins("INSERT INTO works(customer_id, request_id, work_date, minutes, title, note, created_by, created_at) VALUES(1,1,?,?,?,?,'admin',?)",
+        [$d(28), KHELP_UNIT_MIN, '納期の列の表示の確認と手直し', 'スマホの幅で列がはみ出していたので直しました。', $t(28)]);
 }
 
 /** 控えは管理者へ Bcc。宛先が管理者自身なら Bcc しない。 */
