@@ -25,7 +25,8 @@ function khelp_head(string $title, string $desc, string $canonical = '', bool $n
     if (KHELP_DEMO) {
         echo '<div class="demo-bar"><div class="wrap">これはデモです（データは見る人ごとの見本で、2日で消えます。メールは送らずに画面の下に出します）。'
            . '<a href="' . h(KHELP_BASE . '/my.php?k=' . str_repeat('a1', 20)) . '">見本のお客様のページ</a>'
-           . '<a href="' . h(KHELP_BASE . '/admin.php') . '">管理画面（パスワード demo）</a></div></div>';
+           . '<a href="' . h(KHELP_BASE . '/admin.php') . '">管理画面（パスワード demo）</a>'
+           . (KHELP_DEMO_GET_URL !== '' ? '<a href="' . h(KHELP_DEMO_GET_URL) . '">この仕組みを入手する</a>' : '') . '</div></div>';
     }
     echo '<main class="wrap">';
 }

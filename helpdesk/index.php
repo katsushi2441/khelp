@@ -44,6 +44,16 @@ $ld = [
     ],
 ];
 
+if (KHELP_DEMO) {
+    // デモは仕組み（Kurage Help）そのものを紹介する題名・説明にする
+    $title = 'Kurage Help デモ｜保守を時間チケットで売り、使った時間を消し込む仕組み';
+    $desc = 'Kurage Help は、年間の保守契約の代わりに時間チケットで保守を売り、作業のたびに管理者が時間を消し込む仕組みです。'
+          . 'お客様は専用のページで残り時間と作業の記録を見られます。カード（Stripe）と銀行振込に対応。PHP と SQLite で、自社のサーバーに置けます。このデモでは申し込み・お客様ページ・管理画面を試せます。';
+    $ld = ['@context' => 'https://schema.org', '@type' => 'SoftwareApplication', 'name' => 'Kurage Help',
+           'applicationCategory' => 'BusinessApplication', 'operatingSystem' => 'PHP が動くサーバー',
+           'description' => $desc, 'url' => $canon, 'inLanguage' => 'ja',
+           'publisher' => ['@type' => 'Organization', 'name' => '株式会社エクスブリッジ', 'url' => 'https://exbridge.jp/']];
+}
 khelp_head($title, $desc, $canon, false, json_encode($ld, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
 $err = (string)($_SESSION['order_err'] ?? ''); unset($_SESSION['order_err']);
 $old = (array)($_SESSION['order_old'] ?? []); unset($_SESSION['order_old']);

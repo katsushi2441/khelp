@@ -56,6 +56,7 @@ $__defaults = [
     'KHELP_EXTRA_HEAD'      => '',              // 計測などを head に足す
     'KHELP_DATA_DIR'        => dirname(__DIR__) . '/data',
     'KHELP_API_TOKEN'       => '',              // ほかの販売の窓口から時間を足す入口（api.php）の合言葉。空なら入口を閉じる
+    'KHELP_DEMO_GET_URL'    => '',              // デモの帯に出す「この仕組みを入手」の行き先
     'KHELP_MAIL_LOG'        => '',              // 試験用。ここに書けばメールは送らずファイルに残す
 ];
 foreach ($__defaults as $__k => $__v) { if (!defined($__k)) { define($__k, $__v); } }
