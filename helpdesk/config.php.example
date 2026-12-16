@@ -1,0 +1,36 @@
+<?php
+// Kurage Help の設定。config.php という名前で同じフォルダに置く（公開の Git には入れない）。
+// ここに無い項目は inc/lib.php の既定値が使われる。
+
+define('KHELP_SITE', 'https://example.jp');          // 置くサイト（末尾の / なし）
+define('KHELP_BASE', '/helpdesk');                    // 置くフォルダ
+define('KHELP_SERVICE_NAME', '◯◯ 保守サービス');
+define('KHELP_OPERATOR', '株式会社◯◯');
+
+define('KHELP_HOURS_PER_TICKET', 10);                 // 1枚の時間
+define('KHELP_TICKET_PRICE', 100000);                 // 1枚の価格（税別）
+define('KHELP_UNIT_MIN', 60);                         // 1回の作業で消し込む時間（分）
+// define('KHELP_LANGS', ['PHP', 'Python', 'Java', 'Rust', 'JavaScript / TypeScript']);
+
+// 管理画面のパスワード: php -r 'echo password_hash("ここにパスワード", PASSWORD_DEFAULT), "\n";'
+define('KHELP_ADMIN_HASH', '');
+define('KHELP_ADMIN_EMAILS', 'info@example.jp');      // 通知と控え（カンマ区切り）
+define('KHELP_MAIL_FROM', 'info@example.jp');         // このサーバーから送れる（SPF に入っている）アドレス
+
+// カード決済（Stripe）。空ならカードは出さない。
+define('KHELP_STRIPE_SECRET', '');
+// 別のシステムの設定にある $KV_STRIPE['secret'] を読む場合はそのファイルの場所
+// define('KHELP_KV_CONFIG', '/path/to/kv_config.php');
+
+// 銀行振込。空ならお振込みは出さない。
+define('KHELP_BANK', [
+    ['金融機関', '◯◯銀行 ◯◯支店'],
+    ['口座', '普通 0000000'],
+    ['口座名義', 'カ）◯◯'],
+]);
+
+define('KHELP_LEGAL_URL', '');                        // 特定商取引法に基づく表記
+define('KHELP_TERMS_URL', '');
+define('KHELP_LOGO', '');
+define('KHELP_NAV', [['会社のサイト', 'https://example.jp/']]);
+define('KHELP_FOOTER_HTML', '<p>株式会社◯◯</p>');

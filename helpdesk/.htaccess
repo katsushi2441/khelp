@@ -1,0 +1,8 @@
+# heteml などで PHP 8 を選ぶ行は、置く先に合わせて足す（例: AddHandler php-script .php）
+DirectoryIndex index.php
+Options -Indexes
+<FilesMatch "^(config\.php|config\.php\.example)$">
+  Require all denied
+</FilesMatch>
+RewriteEngine On
+RewriteRule ^(inc|data)(/|$) - [F,L]
