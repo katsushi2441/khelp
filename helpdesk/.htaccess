@@ -5,4 +5,6 @@ Options -Indexes
   Require all denied
 </FilesMatch>
 RewriteEngine On
+# FastCGI では Authorization ヘッダーが PHP に届かないので渡す（api.php の合言葉）
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 RewriteRule ^(inc|data)(/|$) - [F,L]

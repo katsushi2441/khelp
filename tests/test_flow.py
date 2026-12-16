@@ -64,6 +64,7 @@ define('KHELP_MAIL_FROM', 'info@example.jp');
 define('KHELP_MAIL_LOG', '{MAILS}');
 define('KHELP_STRIPE_SECRET', 'sk_test_x');
 define('KHELP_STRIPE_API', 'http://127.0.0.1:{PS}/v1');
+define('KHELP_API_TOKEN', 'tok-test-123');
 define('KHELP_BANK', [['金融機関', '試験銀行 本店'], ['口座', '普通 1234567'], ['口座名義', 'シケン']]);
 """)
 procs = [subprocess.Popen(["php", "-S", f"127.0.0.1:{P}", "-t", str(SITE)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL),
@@ -186,6 +187,29 @@ try:
     check("お送りしました" in r.text and len(mails()) == n0, "登録の無いメールでも同じ画面・メールは送らない")
     r = s.get(B + "my.php"); r = s.post(B + "my.php", data={"csrf": csrf(r.text), "act": "resend", "email": "yamada@example.jp"})
     check(any(x["to"] == "yamada@example.jp" and "【お客様ページのURL】" in x["subject"] and ckey in x["body"] for x in mails()[n0:]), "登録のあるメールへ URL を送る")
+
+    print("ほかの窓口から時間を足す（api.php）")
+    API = B + "api.php"
+    r = requests.post(API, json={"action": "balance", "email": "yamada@example.jp"}, headers={"Authorization": "Bearer nope"})
+    check(r.status_code == 403, "合言葉が違えば断る")
+    H = {"Authorization": "Bearer tok-test-123"}
+    g = {"action": "grant", "email": "Sato@Example.jp", "company": "佐藤工業", "name": "佐藤 花子", "hours": 20, "amount": 220000, "source": "vibe", "ref": "vibe-abc123", "note": "代理店経由"}
+    n0 = len(mails())
+    r = requests.post(API, json=g, headers=H); j = r.json()
+    check(r.status_code == 200 and j["ok"] and not j["duplicate"] and j["left_min"] == 1200, "20時間を足せる（新しいお客様）")
+    check(any(x["to"] == "sato@example.jp" and "【お支払い確認】" in x["subject"] and "my.php?k=" in x["body"] for x in mails()[n0:]), "お客様へ専用ページの URL")
+    check(any(x["to"] == "admin@example.jp" and "【時間を追加・vibe vibe-abc123】" in x["subject"] for x in mails()[n0:]), "管理者へ追加の知らせ")
+    n1 = len(mails())
+    r = requests.post(API, json=g, headers=H); j = r.json()
+    check(j["ok"] and j["duplicate"] and j["left_min"] == 1200 and len(mails()) == n1, "同じ ref は二度足さない・メールも送らない")
+    r = requests.post(API, json={**g, "ref": "bad ref!"}, headers=H)
+    check(r.status_code == 400, "ref の形が変なら断る")
+    r = requests.post(API, json={"action": "balance", "email": "sato@example.jp"}, headers=H); j = r.json()
+    check(j["found"] and j["left_min"] == 1200 and "my.php?k=" in j["my_url"], "残り時間とお客様ページの URL を返す")
+    r = requests.post(API, json={"action": "balance", "email": "none@example.jp"}, headers=H)
+    check(r.json() == {"ok": True, "found": False}, "いないお客様は found:false")
+    r = requests.get(r.json() and API)
+    check(r.status_code == 405, "GET は受けない")
 
     print("画面に出す文字のエスケープ")
     s3 = requests.Session(); tok = csrf(s3.get(B).text)

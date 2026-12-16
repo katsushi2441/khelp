@@ -137,7 +137,7 @@ $unit = khelp_fmt_min(KHELP_UNIT_MIN);
   <?php if (!$orders): ?><p class="lead">まだありません。</p><?php else: ?>
   <div class="tw"><table><tr><th>番号</th><th>時間</th><th>金額（税込）</th><th>お支払い</th><th>状態</th></tr>
   <?php foreach ($orders as $o): ?><tr><td><?= h($o['no']) ?></td><td><?= h(khelp_fmt_min((int)$o['minutes'])) ?></td><td><?= khelp_yen((int)$o['amount']) ?></td>
-    <td><?= $o['method'] === 'bank' ? '銀行振込' : 'カード' ?></td>
+    <td><?= ['bank' => '銀行振込', 'card' => 'カード', 'external' => '別のお申し込み'][$o['method']] ?? '' ?></td>
     <td><?php if ($o['status'] === 'paid'): ?><span class="badge paid">入金済み</span><?php else: ?><a href="order.php?o=<?= (int)$o['id'] ?>&amp;k=<?= h($c['ckey']) ?>"><span class="badge pending">入金待ち</span></a><?php endif; ?></td></tr><?php endforeach; ?>
   </table></div><?php endif; ?>
 </div>

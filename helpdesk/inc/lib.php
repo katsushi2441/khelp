@@ -55,6 +55,7 @@ $__defaults = [
     'KHELP_OG_IMAGE'        => '',
     'KHELP_EXTRA_HEAD'      => '',              // 計測などを head に足す
     'KHELP_DATA_DIR'        => dirname(__DIR__) . '/data',
+    'KHELP_API_TOKEN'       => '',              // ほかの販売の窓口から時間を足す入口（api.php）の合言葉。空なら入口を閉じる
     'KHELP_MAIL_LOG'        => '',              // 試験用。ここに書けばメールは送らずファイルに残す
 ];
 foreach ($__defaults as $__k => $__v) { if (!defined($__k)) { define($__k, $__v); } }
@@ -135,6 +136,11 @@ CREATE TABLE IF NOT EXISTS hits (k TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS hits_k ON hits(k, at);
 CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY, at TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL);
 SQL);
+    // 2026-12-17 ほかの窓口からの時間の追加（api.php）。ext_ref で同じ注文を二重に足さない
+    $cols = array_column($db->query('PRAGMA table_info(orders)')->fetchAll(), 'name');
+    if (!in_array('ext_ref', $cols, true)) { $db->exec("ALTER TABLE orders ADD COLUMN ext_ref TEXT NOT NULL DEFAULT ''"); }
+    if (!in_array('source', $cols, true)) { $db->exec("ALTER TABLE orders ADD COLUMN source TEXT NOT NULL DEFAULT ''"); }
+    $db->exec("CREATE UNIQUE INDEX IF NOT EXISTS orders_ext_ref ON orders(ext_ref) WHERE ext_ref <> ''");
     return $db;
 }
 
@@ -246,6 +252,34 @@ function khelp_cancel_order(int $id, string $actor): bool
     if ($st->rowCount() !== 1) { return false; }
     khelp_log($actor, 'cancel', (string)khelp_order($id)['no']);
     return true;
+}
+
+/**
+ * ほかの販売の窓口（自社の受注の仕組み・請求書払いなど）で売れた時間を足す。お支払いはその窓口で済んでいる前提。
+ * $ref はその窓口の注文番号。同じ $ref は二度足さない（呼び直しても安全）。
+ * @return array{0:bool,1:string|array}
+ */
+function khelp_grant(string $email, string $company, string $name, string $phone, int $hours, int $amount, string $source, string $ref, string $note): array
+{
+    $email = strtolower(trim($email));
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) { return [false, 'メールアドレスの形が正しくありません']; }
+    if ($hours < 1 || $hours > 1000) { return [false, '時間は1〜1000で指定してください']; }
+    if (!preg_match('/^[A-Za-z0-9_.:\-]{1,80}$/', $ref)) { return [false, 'ref（窓口の注文番号）の形が正しくありません']; }
+    $db = khelp_db();
+    $st = $db->prepare('SELECT * FROM orders WHERE ext_ref = ?');
+    $st->execute([$ref]);
+    if ($dup = $st->fetch()) { return [true, ['order' => $dup, 'duplicate' => true]]; }
+    $c = khelp_upsert_customer($email, mb_substr($company, 0, 100), mb_substr($name !== '' ? $name : $company, 0, 60), mb_substr($phone, 0, 30));
+    $db->prepare("INSERT INTO orders(customer_id, tickets, minutes, amount, method, status, system_note, created_at, paid_at, ext_ref, source)
+                  VALUES(?,?,?,?,'external','paid',?,?,?,?,?)")
+        ->execute([$c['id'], intdiv($hours, max(1, KHELP_HOURS_PER_TICKET)), $hours * 60, max(0, $amount), mb_substr($note, 0, 3000), khelp_now(), khelp_now(), $ref, mb_substr($source, 0, 40)]);
+    $id = (int)$db->lastInsertId();
+    $no = 'HD' . date('Ymd') . '-' . sprintf('%04d', $id);
+    $db->prepare('UPDATE orders SET no = ? WHERE id = ?')->execute([$no, $id]);
+    khelp_log('api:' . $source, 'grant', "$no $ref {$hours}時間 customer:{$c['id']}");
+    $o = khelp_order($id);
+    khelp_mail_paid($o);
+    return [true, ['order' => $o, 'duplicate' => false]];
 }
 
 /* ------------------------------------------------------------------ 依頼と作業 */
@@ -398,7 +432,7 @@ function khelp_mail_paid(array $o): void
         . "保守のご依頼は、お客様専用のページからどうぞ。残り時間と作業の記録もここで見られます。\n" . khelp_my_url($c)
         . "\nこのURLを知っている人は誰でも開けます。社外の人に渡さないでください。");
     if ($o['method'] !== 'bank') {
-        khelp_mail_admins('【新しい注文・カード支払い済み】' . $o['no'],
+        khelp_mail_admins(($o['method'] === 'external' ? '【時間を追加・' . ($o['source'] ?? '') . ' ' . ($o['ext_ref'] ?? '') . '】' : '【新しい注文・カード支払い済み】') . $o['no'],
             "会社：{$c['company']}\nお名前：{$c['name']}\nメール：{$c['email']}\n電話：{$c['phone']}\n"
             . "内容：" . khelp_fmt_min((int)$o['minutes']) . "（{$o['tickets']}枚）" . khelp_yen((int)$o['amount']) . "（税込）\n残り時間：" . khelp_fmt_min($left)
             . "\n\n■ 保守したいシステム\n{$o['system_note']}\n\n管理画面：" . khelp_url('admin.php'));

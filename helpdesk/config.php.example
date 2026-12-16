@@ -29,6 +29,10 @@ define('KHELP_BANK', [
     ['口座名義', 'カ）◯◯'],
 ]);
 
+// ほかの販売の窓口（自社の受注の仕組みなど）から時間を足す入口 api.php の合言葉。空なら閉じる。
+// 作り方: php -r 'echo bin2hex(random_bytes(24)), "\n";'
+define('KHELP_API_TOKEN', '');
+
 define('KHELP_LEGAL_URL', '');                        // 特定商取引法に基づく表記
 define('KHELP_TERMS_URL', '');
 define('KHELP_LOGO', '');
