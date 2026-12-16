@@ -25,7 +25,7 @@ https://proto.exbridge.jp/khelp/ （管理画面のパスワードは demo。デ
 
 1. `helpdesk/` を公開フォルダに置く
 2. `helpdesk/config.php.example` を `config.php` に写して書き換える（価格・時間・管理者のパスワードのハッシュ・メール・Stripe の鍵・振込先）
-3. `data/` は最初のアクセスで作られる（`.htaccess` で外から読めない）
+3. `data/` は、台帳を使う画面（申し込み・お客様ページ・管理画面）を初めて開いたときに作られる（`.htaccess` で外から読めない）
 
 ## 決まり
 

@@ -14,7 +14,7 @@ function khelp_head(string $title, string $desc, string $canonical = '', bool $n
        . $can . '<meta property="og:type" content="website"><meta property="og:title" content="' . h($title) . '">'
        . '<meta property="og:description" content="' . h($desc) . '">' . $og
        . ($jsonld !== '' ? '<script type="application/ld+json">' . $jsonld . '</script>' : '')
-       . '<style>' . khelp_css() . '</style>' . KHELP_EXTRA_HEAD . '</head><body>';
+       . '<style>' . khelp_css() . '</style>' . ($noindex ? '' : KHELP_EXTRA_HEAD) . '</head><body>';  // 計測のタグは検索に出すページだけ（お客様の URL を外へ送らない）
     echo '<header class="site"><div class="wrap">';
     echo '<a class="brand" href="' . h(KHELP_BASE . '/') . '">'
        . (KHELP_LOGO !== '' ? '<img src="' . h(KHELP_LOGO) . '" alt="">' : '')

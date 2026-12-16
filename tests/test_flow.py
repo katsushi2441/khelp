@@ -65,6 +65,7 @@ define('KHELP_MAIL_LOG', '{MAILS}');
 define('KHELP_STRIPE_SECRET', 'sk_test_x');
 define('KHELP_STRIPE_API', 'http://127.0.0.1:{PS}/v1');
 define('KHELP_API_TOKEN', 'tok-test-123');
+define('KHELP_EXTRA_HEAD', '<!--extra-->');
 define('KHELP_BANK', [['金融機関', '試験銀行 本店'], ['口座', '普通 1234567'], ['口座名義', 'シケン']]);
 """)
 procs = [subprocess.Popen(["php", "-S", f"127.0.0.1:{P}", "-t", str(SITE)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL),
@@ -172,11 +173,26 @@ try:
     r = requests.get(B + f"order.php?o={oid4}&k=" + "1" * 40)
     check(r.status_code == 404, "他人のキーでは注文を見られない")
 
+    print("払ったあと戻らずに閉じた注文")
+    tok = csrf(s2.get(B).text)
+    r = s2.post(B + "order.php", data={**form, "csrf": tok, "method": "card"}, allow_redirects=False)
+    sid5 = r.headers["Location"].rsplit("/", 1)[1]
+    oid5 = db().execute("select id from orders where stripe_session=?", (sid5,)).fetchone()[0]
+    r = a.get(B + "admin.php")
+    r = a.post(B + "admin.php", data={"csrf": csrf(r.text), "act": "check_card", "id": str(oid5)})
+    check("まだ支払われていません" in r.text, "支払っていなければそのまま")
+    requests.get(f"http://127.0.0.1:{PS}/pay/{sid5}")
+    r = a.post(B + "admin.php", data={"csrf": csrf(r.text), "act": "cancel_order", "id": str(oid5)})
+    check("支払い済みでした" in r.text and db().execute("select status from orders where id=?", (oid5,)).fetchone()[0] == "paid", "取り消す前に Stripe に確かめ、払っていれば入金済みにする")
+
+    print("計測のタグ")
+    check("<!--extra-->" in requests.get(B).text and "<!--extra-->" not in requests.get(B + "my.php?k=" + ckey).text, "計測のタグはトップだけ・お客様ページには入れない")
+
     print("使い切り")
-    for i in range(28):
+    for i in range(38):
         a.post(B + "admin.php", data={"csrf": t, "act": "work", "customer_id": "1", "date": "2026-12-20", "title": f"作業{i}", "note": ""})
     r = a.post(B + "admin.php", data={"csrf": t, "act": "work", "customer_id": "1", "date": "2026-12-20", "title": "超え", "note": ""})
-    left = 30 * 60 - db().execute("select sum(minutes) from works").fetchone()[0]
+    left = 40 * 60 - db().execute("select sum(minutes) from works").fetchone()[0]
     check(left == 0 and "記録できません" in r.text, "残り0になったらそれ以上消し込めない")
     r = s.get(my)
     check("チケットの追加が必要" in r.text, "お客様ページに追加の案内")

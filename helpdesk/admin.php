@@ -77,7 +77,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             case 'paid':
                 $msg = khelp_mark_paid($id, 'admin') ? '入金を確認済みにして、お客様へお知らせしました。' : 'この注文はすでに処理されています。';
                 break;
+            case 'check_card':
             case 'cancel_order':
+                // カードの注文は、取り消す前にも Stripe に支払いを確かめる（払ったあと戻らずに画面を閉じたお客様がいるため）
+                $o = khelp_order($id);
+                if ($o && $o['method'] === 'card' && $o['status'] === 'pending' && (string)$o['stripe_session'] !== '' && !KHELP_DEMO) {
+                    try { $o = khelp_confirm_checkout((string)$o['stripe_session']) ?? $o; }
+                    catch (Throwable $e) { $err = 'Stripe に確かめられませんでした。時間をおいてお試しください。'; khelp_log('system', 'stripe_error', 'admin ' . $e->getMessage()); break; }
+                    if ($o['status'] === 'paid') { $msg = $o['no'] . ' は支払い済みでした。入金済みにして、お客様へお知らせしました。'; break; }
+                }
+                if ($act === 'check_card') { $msg = ($o['no'] ?? '') . ' はまだ支払われていません。'; break; }
                 $msg = khelp_cancel_order($id, 'admin') ? '注文を取り消しました。' : 'この注文はすでに処理されています。';
                 break;
             case 'rekey':
@@ -166,10 +175,10 @@ khelp_head('管理画面｜' . KHELP_SERVICE_NAME, '');
   </table></div><?php endif; ?>
   <?php if ($pendingCard): ?>
   <h3>カードの決済が終わっていない注文</h3>
-  <p class="lead">決済の画面を開いたまま閉じたものです。支払いが済めば自動で入金済みになります。</p>
+  <p class="lead">決済の画面に進んだまま、まだ支払いを確かめられていない注文です。お客様が支払ったあと元の画面に戻らずに閉じると、ここに残ります。「Stripe に確かめる」で支払い済みなら入金済みになります（取り消すときも先に確かめます）。</p>
   <div class="tw"><table><tr><th>番号</th><th>お客様</th><th>金額（税込）</th><th>受付</th><th></th></tr>
   <?php foreach ($pendingCard as $o): ?><tr><td><?= h($o['no']) ?></td><td><?= h($cname((int)$o['customer_id'])) ?></td><td><?= khelp_yen((int)$o['amount']) ?></td>
-    <td><?= h(substr($o['created_at'], 0, 16)) ?></td><td><?= $btn('cancel_order', (int)$o['id'], '取り消す', 'gray', $o['no'] . ' を取り消します。') ?></td></tr><?php endforeach; ?>
+    <td><?= h(substr($o['created_at'], 0, 16)) ?></td><td><?= $btn('check_card', (int)$o['id'], 'Stripe に確かめる', '') ?><?= $btn('cancel_order', (int)$o['id'], '取り消す', 'gray', $o['no'] . ' を取り消します（先に Stripe に支払いを確かめます）。') ?></td></tr><?php endforeach; ?>
   </table></div><?php endif; ?>
 </div>
 

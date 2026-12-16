@@ -552,13 +552,18 @@ function khelp_checkout_url(array $o): string
     return (string)$s['url'];
 }
 
-/** 戻ってきた決済の番号を Stripe に問い合わせ、支払い済み・金額・注文番号が合えば入金済みにする。 */
+/** 決済の番号を Stripe に問い合わせ、注文に残した番号・支払い済み・金額・通貨が合えば入金済みにする。
+ *  お客様が決済のあと戻ってきたとき（done.php）と、管理者が「Stripe に確かめる」を押したときに呼ぶ。 */
 function khelp_confirm_checkout(string $sid): ?array
 {
     if (!preg_match('/^cs_[A-Za-z0-9_]{10,200}$/', $sid)) { return null; }
     $s = khelp_stripe('GET', '/checkout/sessions/' . rawurlencode($sid));
     $o = khelp_order((int)($s['metadata']['order_id'] ?? 0));
     if (!$o || $o['method'] !== 'card') { return null; }
+    if ((string)$o['stripe_session'] !== '' && !hash_equals((string)$o['stripe_session'], $sid)) {
+        khelp_log('stripe', 'session_mismatch', $o['no'] . ' ' . $sid);
+        return null;
+    }
     if (($s['payment_status'] ?? '') !== 'paid') { return $o; }
     if ((int)($s['amount_total'] ?? -1) !== (int)$o['amount'] || strtolower((string)($s['currency'] ?? '')) !== 'jpy') {
         khelp_log('stripe', 'mismatch', $o['no'] . ' ' . $sid);
